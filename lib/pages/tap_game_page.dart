@@ -143,6 +143,8 @@ class _TapGamePageState extends State<TapGamePage> {
                   final isWideLayout =
                       contentWidth >= 820 * textScale ||
                       (isLandscape && contentWidth >= 560 * textScale);
+                  final isDesktopLayout =
+                      isWideLayout && constraints.maxWidth >= 1200 * textScale;
                   final verticalSpacing = constraints.maxHeight < 480
                       ? 8.0
                       : 16.0;
@@ -176,6 +178,7 @@ class _TapGamePageState extends State<TapGamePage> {
                     score: game.score,
                     highScore: game.highScore,
                     isLoadingHighScore: game.isLoadingHighScore,
+                    isVertical: isDesktopLayout,
                   );
                   final highScoreError = game.highScoreLoadError == null
                       ? const SizedBox.shrink()
@@ -308,7 +311,52 @@ class _TapGamePageState extends State<TapGamePage> {
                     ],
                   );
 
-                  final gameLayout = isWideLayout
+                  final gameLayout = isDesktopLayout
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: math.min(480.0, constraints.maxHeight),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    timerCard,
+                                    SizedBox(height: verticalSpacing),
+                                    durationPresets,
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: verticalSpacing * 2),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    gameCenter,
+                                    SizedBox(height: verticalSpacing / 2),
+                                    instructions,
+                                    SizedBox(height: verticalSpacing),
+                                    startButton,
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: verticalSpacing * 2),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    scoreBoard,
+                                    highScoreError,
+                                    highScoreSaveStatus,
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : isWideLayout
                       ? ConstrainedBox(
                           constraints: BoxConstraints(
                             minHeight: math.min(480.0, constraints.maxHeight),
@@ -363,6 +411,10 @@ class _TapGamePageState extends State<TapGamePage> {
                             startButton,
                           ],
                         );
+                  final centeredGameLayout = KeyedSubtree(
+                    key: const ValueKey('gameLayout'),
+                    child: gameLayout,
+                  );
 
                   return SingleChildScrollView(
                     child: ConstrainedBox(
@@ -386,7 +438,7 @@ class _TapGamePageState extends State<TapGamePage> {
                               verticalSpacing,
                             ),
                             child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const Wrap(
                                   alignment: WrapAlignment.center,
@@ -409,7 +461,7 @@ class _TapGamePageState extends State<TapGamePage> {
                                   ],
                                 ),
                                 SizedBox(height: verticalSpacing),
-                                gameLayout,
+                                centeredGameLayout,
                               ],
                             ),
                           ),
