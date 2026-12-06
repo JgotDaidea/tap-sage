@@ -15,6 +15,7 @@ void main() {
               isPlaying: true,
               onTap: () => tapCount++,
               size: 200,
+              tapStreak: 12,
             ),
           ),
         ),
@@ -30,6 +31,7 @@ void main() {
       tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale,
       0.94,
     );
+    expect(find.text('10 TAP STREAK'), findsOneWidget);
     expect(_glowBlurRadius(tester), 52);
 
     await gesture.up();

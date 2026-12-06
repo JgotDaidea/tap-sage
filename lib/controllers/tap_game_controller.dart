@@ -10,7 +10,12 @@ class TapGameController extends ChangeNotifier with WidgetsBindingObserver {
     DateTime Function()? clock,
     HighScoreStorage? highScoreStorage,
   }) : _gameDuration = gameDuration,
-       _secondsRemaining = gameDuration.inSeconds,
+       _secondsRemaining = gameDuration <= Duration.zero
+           ? 0
+           : (gameDuration.inMilliseconds +
+                     Duration.millisecondsPerSecond -
+                     1) ~/
+                 Duration.millisecondsPerSecond,
        _now = clock ?? DateTime.now,
        _highScoreStorage =
            highScoreStorage ?? const SharedPreferencesHighScoreStorage() {
@@ -18,13 +23,14 @@ class TapGameController extends ChangeNotifier with WidgetsBindingObserver {
     loadHighScore();
   }
 
-  final Duration _gameDuration;
+  Duration _gameDuration;
   final DateTime Function() _now;
   final HighScoreStorage _highScoreStorage;
   Timer? _timer;
   DateTime? _gameEndTime;
   Duration? _remainingWhenPaused;
   int _score = 0;
+  int _tapStreak = 0;
   int _highScore = 0;
   int _persistedHighScore = 0;
   int? _pendingHighScore;
@@ -40,6 +46,7 @@ class TapGameController extends ChangeNotifier with WidgetsBindingObserver {
 
   Duration get gameDuration => _gameDuration;
   int get score => _score;
+  int get tapStreak => _tapStreak;
   int get highScore => _highScore;
   int get persistedHighScore => _persistedHighScore;
   int? get pendingHighScore => _pendingHighScore;
@@ -54,6 +61,18 @@ class TapGameController extends ChangeNotifier with WidgetsBindingObserver {
   bool get isSavingHighScore => _isSavingHighScore;
   Object? get highScoreLoadError => _highScoreLoadError;
   Object? get highScoreSaveError => _highScoreSaveError;
+
+  void setGameDuration(Duration duration) {
+    if (_isPlaying ||
+        _isLoadingHighScore ||
+        duration <= Duration.zero ||
+        duration == _gameDuration) {
+      return;
+    }
+    _gameDuration = duration;
+    _secondsRemaining = _secondsFor(duration);
+    _notifyListeners();
+  }
 
   Future<void> loadHighScore() async {
     try {
@@ -76,10 +95,12 @@ class TapGameController extends ChangeNotifier with WidgetsBindingObserver {
     if (_isLoadingHighScore || _highScoreLoadError != null || _isPlaying) {
       return;
     }
+    if (_gameDuration <= Duration.zero) return;
 
     _timer?.cancel();
     _score = 0;
-    _secondsRemaining = _gameDuration.inSeconds;
+    _tapStreak = 0;
+    _secondsRemaining = _secondsFor(_gameDuration);
     _gameEndTime = _now().add(_gameDuration);
     _remainingWhenPaused = null;
     _isPlaying = true;
@@ -159,7 +180,14 @@ class TapGameController extends ChangeNotifier with WidgetsBindingObserver {
 
   void tapTarget() {
     if (!_isPlaying) return;
+    final endTime = _gameEndTime;
+    if (endTime == null) return;
+    if (!endTime.isAfter(_now())) {
+      _finishGame();
+      return;
+    }
     _score++;
+    _tapStreak++;
     _notifyListeners();
   }
 

@@ -8,6 +8,7 @@ class StartGameButton extends StatelessWidget {
     required this.hasError,
     required this.secondsRemaining,
     required this.onPressed,
+    this.isCountingDown = false,
   });
 
   final bool isPlaying;
@@ -15,12 +16,15 @@ class StartGameButton extends StatelessWidget {
   final bool hasError;
   final int secondsRemaining;
   final VoidCallback onPressed;
+  final bool isCountingDown;
 
   @override
   Widget build(BuildContext context) {
-    final disabled = isLoading || hasError || isPlaying;
+    final disabled = isLoading || hasError || isPlaying || isCountingDown;
 
-    final label = isPlaying
+    final label = isCountingDown
+        ? 'GET READY'
+        : isPlaying
         ? 'GAME IN PROGRESS'
         : secondsRemaining == 0
         ? 'PLAY AGAIN'

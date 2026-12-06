@@ -169,6 +169,76 @@ void main() {
     expect(controller.isPlaying, isFalse);
     expect(controller.secondsRemaining, 0);
   });
+
+  testWidgets('does not count taps after the wall-clock deadline', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var now = DateTime(2026, 1, 1);
+    final controller = TapGameController(
+      gameDuration: const Duration(seconds: 2),
+      clock: () => now,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.loadHighScore();
+    controller.startGame();
+    controller.tapTarget();
+    now = now.add(const Duration(seconds: 2));
+
+    controller.tapTarget();
+
+    expect(controller.score, 1);
+    expect(controller.isPlaying, isFalse);
+    expect(controller.hasFinished, isTrue);
+  });
+
+  testWidgets('supports sub-second game durations', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var now = DateTime(2026, 1, 1);
+    final controller = TapGameController(
+      gameDuration: const Duration(milliseconds: 500),
+      clock: () => now,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.loadHighScore();
+    controller.startGame();
+
+    expect(controller.secondsRemaining, 1);
+    controller.tapTarget();
+    now = now.add(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(controller.score, 1);
+    expect(controller.isPlaying, isFalse);
+  });
+
+  testWidgets('changes duration and tracks tap streak', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var now = DateTime(2026, 1, 1);
+    final controller = TapGameController(
+      gameDuration: const Duration(seconds: 30),
+      clock: () => now,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.loadHighScore();
+    controller.setGameDuration(const Duration(seconds: 10));
+    expect(controller.gameDuration, const Duration(seconds: 10));
+    expect(controller.secondsRemaining, 10);
+
+    controller.startGame();
+    for (var tap = 0; tap < 12; tap++) {
+      controller.tapTarget();
+    }
+
+    expect(controller.tapStreak, 12);
+    now = now.add(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(controller.isPlaying, isFalse);
+  });
 }
 
 class _FailOnceHighScoreStorage implements HighScoreStorage {

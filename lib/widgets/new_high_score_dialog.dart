@@ -20,7 +20,9 @@ class NewHighScoreDialog extends StatelessWidget {
           Center(
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0.55, end: 1),
-              duration: const Duration(milliseconds: 700),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 700),
               curve: Curves.elasticOut,
               builder: (context, scale, child) =>
                   Transform.scale(scale: scale, child: child),

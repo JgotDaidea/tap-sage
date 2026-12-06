@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,8 @@ class _TapGamePageState extends State<TapGamePage> {
   late final TapGameController _controller;
   late final bool _ownsController;
   bool _celebrationQueued = false;
+  Timer? _countdownTimer;
+  int? _countdownRemaining;
 
   @override
   void initState() {
@@ -31,6 +34,36 @@ class _TapGamePageState extends State<TapGamePage> {
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? TapGameController();
     _controller.addListener(_handleControllerChange);
+  }
+
+  void _beginCountdown() {
+    if (_controller.isPlaying ||
+        _controller.isLoadingHighScore ||
+        _controller.highScoreLoadError != null ||
+        _countdownRemaining != null) {
+      return;
+    }
+
+    setState(() => _countdownRemaining = 3);
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final remaining = _countdownRemaining;
+      if (remaining == null) {
+        timer.cancel();
+        return;
+      }
+      if (remaining <= 1) {
+        timer.cancel();
+        setState(() => _countdownRemaining = null);
+        _controller.startGame();
+        return;
+      }
+      setState(() => _countdownRemaining = remaining - 1);
+    });
   }
 
   void _handleControllerChange() {
@@ -59,6 +92,7 @@ class _TapGamePageState extends State<TapGamePage> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _controller.removeListener(_handleControllerChange);
     if (_ownsController) _controller.dispose();
     super.dispose();
@@ -67,7 +101,13 @@ class _TapGamePageState extends State<TapGamePage> {
   @override
   Widget build(BuildContext context) {
     final game = _controller;
-    final progress = game.secondsRemaining / game.gameDuration.inSeconds;
+    final totalMilliseconds = game.gameDuration.inMilliseconds;
+    final totalSeconds = totalMilliseconds <= 0
+        ? 0
+        : math.max(1, (totalMilliseconds + 999) ~/ 1000);
+    final progress = totalSeconds == 0
+        ? 0.0
+        : (game.secondsRemaining / totalSeconds).clamp(0.0, 1.0).toDouble();
 
     return Scaffold(
       body: DecoratedBox(
@@ -78,257 +118,339 @@ class _TapGamePageState extends State<TapGamePage> {
             colors: [Color(0xFF17142B), Color(0xFF282047), Color(0xFF151426)],
           ),
         ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final textScale = MediaQuery.textScalerOf(context)
-                  .scale(1)
-                  .clamp(1.0, 2.0);
-              final isLandscape = constraints.maxWidth > constraints.maxHeight;
-              final isTablet = constraints.maxWidth >= 600;
-              final horizontalPadding = math.min(
-                constraints.maxWidth < 360
-                    ? 16.0
-                    : isTablet
-                    ? 32.0
-                    : 24.0,
-                math.max(10.0, constraints.maxWidth * 0.06),
-              );
-              final contentWidth = constraints.maxWidth - horizontalPadding * 2;
-              final isWideLayout =
-                  contentWidth >= 820 * textScale ||
-                  (isLandscape && contentWidth >= 560 * textScale);
-              final verticalSpacing = constraints.maxHeight < 480 ? 8.0 : 16.0;
-              final tapTargetColumnWidth = isWideLayout
-                  ? (contentWidth - verticalSpacing * 2) / 2
-                  : contentWidth;
-              final tapTargetHeightLimit =
-                  constraints.maxHeight *
-                  (isWideLayout
-                      ? 0.48
-                      : isLandscape
-                      ? 0.28
-                      : 0.31) /
-                  textScale;
-              final tapTargetSize = math
-                  .min(
-                    260.0,
-                    math.min(tapTargetColumnWidth * 0.76, tapTargetHeightLimit),
-                  )
-                  .toDouble();
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context)
+                      .scale(1)
+                      .clamp(1.0, 2.0);
+                  final isLandscape =
+                      constraints.maxWidth > constraints.maxHeight;
+                  final isTablet = constraints.maxWidth >= 600;
+                  final horizontalPadding = math.min(
+                    constraints.maxWidth < 360
+                        ? 16.0
+                        : isTablet
+                        ? 32.0
+                        : 24.0,
+                    math.max(10.0, constraints.maxWidth * 0.06),
+                  );
+                  final contentWidth =
+                      constraints.maxWidth - horizontalPadding * 2;
+                  final isWideLayout =
+                      contentWidth >= 820 * textScale ||
+                      (isLandscape && contentWidth >= 560 * textScale);
+                  final verticalSpacing = constraints.maxHeight < 480
+                      ? 8.0
+                      : 16.0;
+                  final tapTargetColumnWidth = isWideLayout
+                      ? (contentWidth - verticalSpacing * 2) / 2
+                      : contentWidth;
+                  final tapTargetHeightLimit =
+                      constraints.maxHeight *
+                      (isWideLayout
+                          ? 0.48
+                          : isLandscape
+                          ? 0.28
+                          : 0.31) /
+                      textScale;
+                  final tapTargetSize = math
+                      .min(
+                        260.0,
+                        math.min(
+                          tapTargetColumnWidth * 0.76,
+                          tapTargetHeightLimit,
+                        ),
+                      )
+                      .toDouble();
 
-              final timerCard = TimerCard(
-                secondsRemaining: game.secondsRemaining,
-                progress: progress,
-                isPlaying: game.isPlaying,
-              );
-              final scoreBoard = ScoreBoard(
-                score: game.score,
-                highScore: game.highScore,
-                isLoadingHighScore: game.isLoadingHighScore,
-              );
-              final highScoreError = game.highScoreLoadError == null
-                  ? const SizedBox.shrink()
-                  : Column(
-                      children: [
-                        const SizedBox(height: 8),
-                        Text(
-                          'Could not load your saved high score: '
-                          '${game.highScoreLoadError}',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFFFF9B9B)),
-                        ),
-                        TextButton(
-                          onPressed: game.loadHighScore,
-                          child: const Text('Try again'),
-                        ),
-                      ],
-                    );
-              final highScoreSaveStatus = game.pendingHighScore == null
-                  ? const SizedBox.shrink()
-                  : Container(
-                      width: double.infinity,
-                      margin: EdgeInsets.only(top: verticalSpacing / 2),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF9B9B).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFFFF9B9B).withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            game.isSavingHighScore
-                                ? 'Saving personal best...'
-                                : 'Could not save personal best: '
-                                      '${game.highScoreSaveError}',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Color(0xFFFFB8B8),
-                              fontWeight: FontWeight.w700,
+                  final timerCard = TimerCard(
+                    secondsRemaining: game.secondsRemaining,
+                    progress: progress,
+                    isPlaying: game.isPlaying,
+                  );
+                  final scoreBoard = ScoreBoard(
+                    score: game.score,
+                    highScore: game.highScore,
+                    isLoadingHighScore: game.isLoadingHighScore,
+                  );
+                  final highScoreError = game.highScoreLoadError == null
+                      ? const SizedBox.shrink()
+                      : Column(
+                          children: [
+                            const SizedBox(height: 8),
+                            Text(
+                              'Could not load your saved high score: '
+                              '${game.highScoreLoadError}',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Color(0xFFFF9B9B)),
+                            ),
+                            TextButton(
+                              onPressed: game.loadHighScore,
+                              child: const Text('Try again'),
+                            ),
+                          ],
+                        );
+                  final highScoreSaveStatus = game.pendingHighScore == null
+                      ? const SizedBox.shrink()
+                      : Container(
+                          width: double.infinity,
+                          margin: EdgeInsets.only(top: verticalSpacing / 2),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF9B9B)
+                                .withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFFF9B9B)
+                                  .withValues(alpha: 0.3),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Saved record: ${game.persistedHighScore}  ·  '
-                            'This device: ${game.highScore}',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                          if (game.isSavingHighScore)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 8),
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                          child: Column(
+                            children: [
+                              Text(
+                                game.isSavingHighScore
+                                    ? 'Saving personal best...'
+                                    : 'Could not save personal best: '
+                                          '${game.highScoreSaveError}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFFFFB8B8),
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            )
-                          else
-                            TextButton.icon(
-                              onPressed: game.retrySaveHighScore,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('Retry save'),
-                            ),
-                        ],
-                      ),
-                    );
-              final tapTarget = TapTarget(
-                isPlaying: game.isPlaying,
-                onTap: game.tapTarget,
-                size: tapTargetSize,
-              );
-              final instructions = GameInstructions(
-                isPlaying: game.isPlaying,
-                secondsRemaining: game.secondsRemaining,
-              );
-              final gameCenter = game.hasFinished
-                  ? GameResultsPanel(
-                      score: game.score,
-                      tapsPerSecond: game.tapsPerSecond,
-                      isNewPersonalBest: game.isNewPersonalBest,
-                    )
-                  : tapTarget;
-              final startButton = StartGameButton(
-                isPlaying: game.isPlaying,
-                isLoading: game.isLoadingHighScore,
-                hasError: game.highScoreLoadError != null,
-                secondsRemaining: game.secondsRemaining,
-                onPressed: game.startGame,
-              );
-
-              final gameLayout = isWideLayout
-                  ? ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: math.min(480.0, constraints.maxHeight),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                timerCard,
-                                SizedBox(height: verticalSpacing),
-                                scoreBoard,
-                                highScoreError,
-                                highScoreSaveStatus,
-                              ],
-                            ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Saved record: ${game.persistedHighScore}  ·  '
+                                'This device: ${game.highScore}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              if (game.isSavingHighScore)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 8),
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                )
+                              else
+                                TextButton.icon(
+                                  onPressed: game.retrySaveHighScore,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Retry save'),
+                                ),
+                            ],
                           ),
-                          SizedBox(width: verticalSpacing * 2),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                gameCenter,
-                                SizedBox(height: verticalSpacing / 2),
-                                instructions,
-                                SizedBox(height: verticalSpacing),
-                                startButton,
-                              ],
-                            ),
+                        );
+                  final tapTarget = TapTarget(
+                    isPlaying: game.isPlaying,
+                    onTap: game.tapTarget,
+                    size: tapTargetSize,
+                    tapStreak: game.tapStreak,
+                  );
+                  final instructions = GameInstructions(
+                    isPlaying: game.isPlaying,
+                    secondsRemaining: game.secondsRemaining,
+                  );
+                  final gameCenter = game.hasFinished
+                      ? GameResultsPanel(
+                          score: game.score,
+                          tapsPerSecond: game.tapsPerSecond,
+                          isNewPersonalBest: game.isNewPersonalBest,
+                        )
+                      : tapTarget;
+                  final startButton = StartGameButton(
+                    isPlaying: game.isPlaying,
+                    isLoading: game.isLoadingHighScore,
+                    hasError: game.highScoreLoadError != null,
+                    secondsRemaining: game.secondsRemaining,
+                    isCountingDown: _countdownRemaining != null,
+                    onPressed: _beginCountdown,
+                  );
+                  final durationPresets = Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      for (final duration in const [
+                        Duration(seconds: 10),
+                        Duration(seconds: 30),
+                        Duration(seconds: 60),
+                      ])
+                        ChoiceChip(
+                          label: Text('${duration.inSeconds}s'),
+                          selected: game.gameDuration == duration,
+                          onSelected:
+                              game.isPlaying ||
+                                  _countdownRemaining != null ||
+                                  game.isLoadingHighScore
+                              ? null
+                              : (_) => setState(
+                                  () => game.setGameDuration(duration),
+                                ),
+                          selectedColor: const Color(0xFF9B87FF),
+                          labelStyle: TextStyle(
+                            color: game.gameDuration == duration
+                                ? const Color(0xFF17142B)
+                                : Colors.white70,
+                            fontWeight: FontWeight.w800,
                           ),
-                        ],
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        timerCard,
-                        SizedBox(height: verticalSpacing),
-                        scoreBoard,
-                        highScoreError,
-                        highScoreSaveStatus,
-                        SizedBox(height: verticalSpacing / 2),
-                        gameCenter,
-                        SizedBox(height: verticalSpacing / 2),
-                        instructions,
-                        SizedBox(height: verticalSpacing),
-                        startButton,
-                      ],
-                    );
+                        ),
+                    ],
+                  );
 
-              return SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Center(
+                  final gameLayout = isWideLayout
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: math.min(480.0, constraints.maxHeight),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    timerCard,
+                                    SizedBox(height: verticalSpacing),
+                                    scoreBoard,
+                                    SizedBox(height: verticalSpacing),
+                                    durationPresets,
+                                    highScoreError,
+                                    highScoreSaveStatus,
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: verticalSpacing * 2),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    gameCenter,
+                                    SizedBox(height: verticalSpacing / 2),
+                                    instructions,
+                                    SizedBox(height: verticalSpacing),
+                                    startButton,
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            timerCard,
+                            SizedBox(height: verticalSpacing),
+                            scoreBoard,
+                            SizedBox(height: verticalSpacing),
+                            durationPresets,
+                            highScoreError,
+                            highScoreSaveStatus,
+                            SizedBox(height: verticalSpacing / 2),
+                            gameCenter,
+                            SizedBox(height: verticalSpacing / 2),
+                            instructions,
+                            SizedBox(height: verticalSpacing),
+                            startButton,
+                          ],
+                        );
+
+                  return SingleChildScrollView(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: isWideLayout
-                            ? 1100
-                            : isTablet
-                            ? 760
-                            : 560,
+                        minHeight: constraints.maxHeight,
                       ),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          verticalSpacing,
-                          horizontalPadding,
-                          verticalSpacing,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isWideLayout
+                                ? 1100
+                                : isTablet
+                                ? 760
+                                : 560,
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              verticalSpacing,
+                              horizontalPadding,
+                              verticalSpacing,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Icon(
-                                  Icons.bolt_rounded,
-                                  color: Color(0xFFFFD166),
-                                  size: 30,
+                                const Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  children: [
+                                    Icon(
+                                      Icons.bolt_rounded,
+                                      color: Color(0xFFFFD166),
+                                      size: 30,
+                                    ),
+                                    Text(
+                                      'TAP SAGE',
+                                      style: TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 2.4,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  'TAP SAGE',
-                                  style: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 2.4,
-                                  ),
-                                ),
+                                SizedBox(height: verticalSpacing),
+                                gameLayout,
                               ],
                             ),
-                            SizedBox(height: verticalSpacing),
-                            gameLayout,
-                          ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (_countdownRemaining != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: const Color(0xCC17142B),
+                    child: Center(
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey('countdown$_countdownRemaining'),
+                        tween: Tween(begin: 0.7, end: 1),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
+                        curve: Curves.easeOutBack,
+                        builder: (context, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: Text(
+                          '$_countdownRemaining',
+                          key: const ValueKey('countdownValue'),
+                          style: const TextStyle(
+                            color: Color(0xFFFFD166),
+                            fontSize: 96,
+                            height: 1,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ),
     );
