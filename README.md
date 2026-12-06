@@ -17,3 +17,8 @@ flutter run
 ```sh
 flutter test
 ```
+
+## Deploy to Vercel
+
+Import this repository into Vercel. The included `vercel.json` downloads Flutter
+3.47.7, builds the web app, and serves the generated `build/web` directory.
