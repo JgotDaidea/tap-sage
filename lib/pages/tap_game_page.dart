@@ -8,7 +8,6 @@ import '../widgets/game_instructions.dart';
 import '../widgets/game_results_panel.dart';
 import '../widgets/new_high_score_dialog.dart';
 import '../widgets/score_board.dart';
-import '../widgets/start_game_button.dart';
 import '../widgets/tap_target.dart';
 import '../widgets/timer_card.dart';
 
@@ -25,6 +24,7 @@ class _TapGamePageState extends State<TapGamePage> {
   late final TapGameController _controller;
   late final bool _ownsController;
   bool _celebrationQueued = false;
+  bool _isReady = false;
   Timer? _countdownTimer;
   int? _countdownRemaining;
 
@@ -66,8 +66,26 @@ class _TapGamePageState extends State<TapGamePage> {
     });
   }
 
+  void _handleTapTarget() {
+    if (_controller.isPlaying) {
+      _controller.tapTarget();
+      return;
+    }
+    if (_controller.isLoadingHighScore ||
+        _controller.highScoreLoadError != null ||
+        _countdownRemaining != null) {
+      return;
+    }
+    if (!_isReady) {
+      setState(() => _isReady = true);
+      return;
+    }
+    _beginCountdown();
+  }
+
   void _handleControllerChange() {
     if (!mounted) return;
+    if (_controller.isPlaying) _isReady = false;
     setState(() {});
 
     if (_controller.isPlaying) {
@@ -257,7 +275,12 @@ class _TapGamePageState extends State<TapGamePage> {
                         );
                   final tapTarget = TapTarget(
                     isPlaying: game.isPlaying,
-                    onTap: game.tapTarget,
+                    isReady: _isReady,
+                    isEnabled:
+                        !game.isLoadingHighScore &&
+                        game.highScoreLoadError == null &&
+                        _countdownRemaining == null,
+                    onTap: _handleTapTarget,
                     size: tapTargetSize,
                     tapStreak: game.tapStreak,
                   );
@@ -265,20 +288,19 @@ class _TapGamePageState extends State<TapGamePage> {
                     isPlaying: game.isPlaying,
                     secondsRemaining: game.secondsRemaining,
                   );
-                  final gameCenter = game.hasFinished
-                      ? GameResultsPanel(
+                  final gameCenter = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (game.hasFinished) ...[
+                        GameResultsPanel(
                           score: game.score,
                           tapsPerSecond: game.tapsPerSecond,
                           isNewPersonalBest: game.isNewPersonalBest,
-                        )
-                      : tapTarget;
-                  final startButton = StartGameButton(
-                    isPlaying: game.isPlaying,
-                    isLoading: game.isLoadingHighScore,
-                    hasError: game.highScoreLoadError != null,
-                    secondsRemaining: game.secondsRemaining,
-                    isCountingDown: _countdownRemaining != null,
-                    onPressed: _beginCountdown,
+                        ),
+                        SizedBox(height: verticalSpacing / 2),
+                      ],
+                      tapTarget,
+                    ],
                   );
                   final durationPresets = Wrap(
                     alignment: WrapAlignment.center,
@@ -337,8 +359,6 @@ class _TapGamePageState extends State<TapGamePage> {
                                     gameCenter,
                                     SizedBox(height: verticalSpacing / 2),
                                     instructions,
-                                    SizedBox(height: verticalSpacing),
-                                    startButton,
                                   ],
                                 ),
                               ),
@@ -386,8 +406,6 @@ class _TapGamePageState extends State<TapGamePage> {
                                     gameCenter,
                                     SizedBox(height: verticalSpacing / 2),
                                     instructions,
-                                    SizedBox(height: verticalSpacing),
-                                    startButton,
                                   ],
                                 ),
                               ),
@@ -407,8 +425,6 @@ class _TapGamePageState extends State<TapGamePage> {
                             gameCenter,
                             SizedBox(height: verticalSpacing / 2),
                             instructions,
-                            SizedBox(height: verticalSpacing),
-                            startButton,
                           ],
                         );
                   final centeredGameLayout = KeyedSubtree(

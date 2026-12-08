@@ -23,7 +23,14 @@ void main() {
     await tester.pump();
 
     expect(find.text('10s'), findsOneWidget);
-    await tester.tap(find.text('START TAPPING'));
+    final tapTarget = find.byKey(const ValueKey('tapTarget'));
+    expect(find.text('START TAPPING'), findsOneWidget);
+    await tester.tap(tapTarget);
+    await tester.pump();
+    expect(find.text('READY'), findsOneWidget);
+    expect(controller.isPlaying, isFalse);
+
+    await tester.tap(tapTarget);
     await tester.pump();
     expect(find.text('3'), findsOneWidget);
 

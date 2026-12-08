@@ -8,12 +8,16 @@ class TapTarget extends StatefulWidget {
     required this.onTap,
     required this.size,
     this.tapStreak = 0,
+    this.isReady = false,
+    this.isEnabled = true,
   });
 
   final bool isPlaying;
   final VoidCallback onTap;
   final double size;
   final int tapStreak;
+  final bool isReady;
+  final bool isEnabled;
 
   @override
   State<TapTarget> createState() => _TapTargetState();
@@ -28,7 +32,7 @@ class _TapTargetState extends State<TapTarget> {
   }
 
   void _handleTap() {
-    if (!widget.isPlaying) return;
+    if (!widget.isEnabled) return;
     HapticFeedback.lightImpact();
     widget.onTap();
   }
@@ -42,14 +46,18 @@ class _TapTargetState extends State<TapTarget> {
       child: Center(
         child: Semantics(
           button: true,
-          enabled: widget.isPlaying,
-          label: widget.isPlaying ? 'Tap target' : 'Tap target, ready',
+          enabled: widget.isEnabled,
+          label: widget.isPlaying
+              ? 'Tap target'
+              : widget.isReady
+              ? 'Ready'
+              : 'Start Tapping',
           child: GestureDetector(
             key: const ValueKey('tapTarget'),
-            onTap: widget.isPlaying ? _handleTap : null,
-            onTapDown: widget.isPlaying ? (_) => _setPressed(true) : null,
-            onTapUp: widget.isPlaying ? (_) => _setPressed(false) : null,
-            onTapCancel: widget.isPlaying ? () => _setPressed(false) : null,
+            onTap: widget.isEnabled ? _handleTap : null,
+            onTapDown: widget.isEnabled ? (_) => _setPressed(true) : null,
+            onTapUp: widget.isEnabled ? (_) => _setPressed(false) : null,
+            onTapCancel: widget.isEnabled ? () => _setPressed(false) : null,
             child: AnimatedScale(
               scale: reduceMotion ? 1 : (_isPressed ? 0.94 : 1),
               duration: reduceMotion
@@ -69,11 +77,11 @@ class _TapTargetState extends State<TapTarget> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: widget.isPlaying
+                    colors: widget.isEnabled
                         ? const [Color(0xFFFFD166), Color(0xFFFF9F68)]
                         : const [Color(0xFF4B436B), Color(0xFF393250)],
                   ),
-                  boxShadow: widget.isPlaying
+                  boxShadow: widget.isEnabled
                       ? [
                           BoxShadow(
                             color: const Color(0xFFFFB45E)
@@ -95,15 +103,19 @@ class _TapTargetState extends State<TapTarget> {
                       Icon(
                         Icons.touch_app_rounded,
                         size: 58,
-                        color: widget.isPlaying
+                        color: widget.isEnabled
                             ? const Color(0xFF342444)
                             : Colors.white54,
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        widget.isPlaying ? 'TAP!' : 'READY?',
+                        widget.isPlaying
+                            ? 'TAP!'
+                            : widget.isReady
+                            ? 'READY'
+                            : 'START TAPPING',
                         style: TextStyle(
-                          color: widget.isPlaying
+                          color: widget.isEnabled
                               ? const Color(0xFF342444)
                               : Colors.white70,
                           fontSize: 25,

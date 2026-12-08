@@ -41,9 +41,7 @@ void main() {
         final targetRect = tester.getRect(
           find.byKey(const ValueKey('tapTarget')),
         );
-        final startButtonRect = tester.getRect(
-          find.widgetWithText(FilledButton, 'START TAPPING'),
-        );
+        expect(find.byType(FilledButton), findsNothing);
         final currentScoreCenter = tester
             .getRect(find.byKey(const ValueKey('currentScore')))
             .center
@@ -55,8 +53,6 @@ void main() {
 
         expect(timerCenter, lessThan(targetRect.center.dx));
         expect(targetRect.center.dx, closeTo(viewport.width / 2, 1));
-        expect(startButtonRect.center.dx, closeTo(viewport.width / 2, 1));
-        expect(startButtonRect.top, greaterThan(targetRect.bottom));
         expect(currentScoreCenter, greaterThan(targetRect.center.dx));
         expect(highScoreCenter, greaterThan(targetRect.center.dx));
         expect(currentScoreCenter, closeTo(highScoreCenter, 1));
